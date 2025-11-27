@@ -5,6 +5,7 @@
 	import { updateUserSettings } from '$lib/apis/users';
 	import { getModels as _getModels } from '$lib/apis';
 	import { goto } from '$app/navigation';
+	import { APP_NAME } from '$lib/constants';
 
 	import Modal from '../common/Modal.svelte';
 	import Account from './Settings/Account.svelte';
@@ -44,6 +45,9 @@
 		title: string;
 		keywords: string[];
 	}
+
+	const brandSearchTerm = APP_NAME.toLowerCase();
+	const brandCompactSearchTerm = brandSearchTerm.replace(/[\s-]+/g, '');
 
 	const allSettings: SettingsTab[] = [
 		{
@@ -424,12 +428,12 @@
 			keywords: [
 				'about app',
 				'about me',
-				'about open webui',
+				`about ${brandSearchTerm}`,
 				'about page',
 				'about us',
 				'aboutapp',
 				'aboutme',
-				'aboutopenwebui',
+				`about${brandCompactSearchTerm}`,
 				'aboutpage',
 				'aboutus',
 				'check for updates',

@@ -39,7 +39,7 @@
 
 	import 'tippy.js/dist/tippy.css';
 
-	import { WEBUI_BASE_URL, WEBUI_HOSTNAME } from '$lib/constants';
+	import { APP_NAME, WEBUI_BASE_URL, WEBUI_HOSTNAME } from '$lib/constants';
 	import i18n, { initI18n, getLanguages, changeLanguage } from '$lib/i18n';
 	import { bestMatchingLanguage } from '$lib/utils';
 	import { getAllTags, getChatList } from '$lib/apis/chats';
@@ -68,6 +68,23 @@
 	let showRefresh = false;
 
 	const BREAKPOINT = 768;
+
+	const applyFrontendBranding = (cfg) => {
+		if (!cfg) {
+			return cfg;
+		}
+
+		const isDefaultName = cfg.name ? /open[\s-]?webui/i.test(cfg.name) : true;
+
+		return {
+			...cfg,
+			name: isDefaultName ? APP_NAME : cfg.name,
+			features: {
+				...(cfg.features ?? {}),
+				enable_version_update_check: false
+			}
+		};
+	};
 
 	const setupSocket = async (enableWebsocket) => {
 		const _socket = io(`${WEBUI_BASE_URL}` || undefined, {
@@ -292,7 +309,7 @@
 
 					if ($isLastActiveTab) {
 						if ($settings?.notificationEnabled ?? false) {
-							new Notification(`${title} • Open WebUI`, {
+							new Notification(`${title} • ${$WEBUI_NAME || APP_NAME}`, {
 								body: content,
 								icon: `${WEBUI_BASE_URL}/static/favicon.png`
 							});
@@ -441,10 +458,13 @@
 			if (type === 'message') {
 				if ($isLastActiveTab) {
 					if ($settings?.notificationEnabled ?? false) {
-						new Notification(`${data?.user?.name} (#${event?.channel?.name}) • Open WebUI`, {
-							body: data?.content,
-							icon: data?.user?.profile_image_url ?? `${WEBUI_BASE_URL}/static/favicon.png`
-						});
+						new Notification(
+							`${data?.user?.name} (#${event?.channel?.name}) • ${$WEBUI_NAME || APP_NAME}`,
+							{
+								body: data?.content,
+								icon: data?.user?.profile_image_url ?? `${WEBUI_BASE_URL}/static/favicon.png`
+							}
+						);
 					}
 				}
 
@@ -594,7 +614,7 @@
 
 		let backendConfig = null;
 		try {
-			backendConfig = await getBackendConfig();
+			backendConfig = applyFrontendBranding(await getBackendConfig());
 			console.log('Backend config:', backendConfig);
 		} catch (error) {
 			console.error('Error loading backend config:', error);
@@ -634,7 +654,7 @@
 
 					if (sessionUser) {
 						await user.set(sessionUser);
-						await config.set(await getBackendConfig());
+						await config.set(applyFrontendBranding(await getBackendConfig()));
 					} else {
 						// Redirect Invalid Session User to /auth Page
 						localStorage.removeItem('token');

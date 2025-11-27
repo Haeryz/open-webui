@@ -4,6 +4,47 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import type { i18n as i18nType } from 'i18next';
 import { writable } from 'svelte/store';
 
+import { APP_NAME } from '$lib/constants';
+
+const BRAND_DISPLAY_NAME = APP_NAME;
+const BRAND_DISPLAY_LOWER = BRAND_DISPLAY_NAME.toLowerCase();
+const BRAND_COMPACT = BRAND_DISPLAY_NAME.replace(/[\s-]+/g, '');
+const BRAND_COMPACT_LOWER = BRAND_COMPACT.toLowerCase();
+
+const replaceBrandTokens = (text: string) => {
+	let updated = text;
+	const replacements: Array<[RegExp, string]> = [
+		[/Open[\s-]?WebUI/g, BRAND_DISPLAY_NAME],
+		[/open[\s-]?webui/g, BRAND_DISPLAY_LOWER],
+		[/OpenWebUI/g, BRAND_COMPACT],
+		[/openwebui/g, BRAND_COMPACT_LOWER]
+	];
+
+	for (const [pattern, value] of replacements) {
+		updated = updated.replace(pattern, value);
+	}
+
+	return updated;
+};
+
+const applyBranding = <T>(value: T): T => {
+	if (typeof value === 'string') {
+		return replaceBrandTokens(value) as T;
+	}
+
+	if (Array.isArray(value)) {
+		return value.map((entry) => (typeof entry === 'string' ? replaceBrandTokens(entry) : entry)) as T;
+	}
+
+	return value;
+};
+
+const originalTranslate = i18next.t.bind(i18next);
+i18next.t = ((...args) => {
+	const result = originalTranslate(...args);
+	return applyBranding(result);
+}) as typeof i18next.t;
+
 const createI18nStore = (i18n: i18nType) => {
 	const i18nWritable = writable(i18n);
 
