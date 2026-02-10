@@ -5,6 +5,11 @@ services:
     image: traefik:v2.10
     container_name: traefik
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     security_opt:
       - no-new-privileges:true
     networks:
@@ -39,9 +44,14 @@ services:
       - "traefik.http.routers.traefik-secure.service=api@internal"
 
   open-webui:
-    image: haeryz/analisis-putusan:latest
+    image: haeryz/analisis-putusan:${IMAGE_TAG:-latest}
     container_name: open-webui
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - web
     volumes:
@@ -63,6 +73,12 @@ services:
       - DO_NOT_TRACK=true
       - ANONYMIZED_TELEMETRY=false
       - ENABLE_SIGNUP=${ENABLE_SIGNUP}
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://localhost:8080/health | jq -ne 'input.status == true'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.open-webui.entrypoints=http"

@@ -146,8 +146,8 @@ RUN if [ "$USE_CUDA" = "true" ]; then \
     mkdir -p /app/backend/data && chown -R $UID:$GID /app/backend/data/ && \
     rm -rf /var/lib/apt/lists/*;
 
-# Install Ollama if requested
-RUN if [ "$USE_OLLAMA" = "false" ]; then \
+# Install Ollama only for the dedicated Ollama image variant.
+RUN if [ "$USE_OLLAMA" = "true" ]; then \
     date +%s > /tmp/ollama_build_hash && \
     echo "Cache broken at timestamp: `cat /tmp/ollama_build_hash`" && \
     curl -fsSL https://ollama.com/install.sh | sh && \

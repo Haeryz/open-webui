@@ -1,5 +1,30 @@
 # Legal-Verse.id Deployment Checklist
 
+## Critical: Disk Pressure Recovery (Run First If `/` > 85%)
+
+On the VPS:
+
+```bash
+cd /opt/open-webui
+chmod +x recover-disk-space.sh
+./recover-disk-space.sh
+```
+
+If root usage is still high and you accept model re-download on next start:
+
+```bash
+PURGE_EMBEDDING_CACHE=true ./recover-disk-space.sh
+```
+
+After cleanup, confirm:
+
+```bash
+df -h /
+docker system df
+```
+
+Target: keep `/` below 80% before rollout.
+
 ## ✅ Pre-Deployment (Do This First)
 
 ### 1. Cloudflare Setup (30 minutes)
@@ -55,7 +80,9 @@ From your local machine (PowerShell):
 ```powershell
 cd D:\Side\KY-Web\open-webui
 scp deployment/.env.production root@202.155.90.40:/opt/open-webui/.env.production
+scp deployment/docker-compose.yml root@202.155.90.40:/opt/open-webui/docker-compose.yml
 scp deployment/setup-production.sh root@202.155.90.40:/opt/open-webui/setup-production.sh
+scp deployment/recover-disk-space.sh root@202.155.90.40:/opt/open-webui/recover-disk-space.sh
 ```
 
 - [ ] Files uploaded successfully
@@ -100,6 +127,11 @@ TRAEFIK_PASSWORD_HASH=$$apr1$$generated$$hash
 
 4. **Save and exit**: `Ctrl+X`, then `Y`, then `Enter`
 
+5. **Pin deployment image tag** (recommended for predictable rollout):
+```bash
+IMAGE_TAG=v1.2.3
+```
+
 - [ ] Email configured
 - [ ] Cloudflare token set
 - [ ] Traefik password generated
@@ -129,7 +161,9 @@ This will:
 - Configure firewall
 - Setup Fail2ban
 - Create Docker network
-- Start Traefik + Open WebUI
+- Prune unused Docker assets (if enabled in `.env`)
+- Pull `IMAGE_TAG` and update `open-webui` with `--no-deps`
+- Wait until container is healthy
 - Configure SSL automatically
 
 - [ ] Script completed successfully
@@ -139,13 +173,13 @@ This will:
 
 ```bash
 # Watch all logs
-docker-compose logs -f
+docker compose logs -f
 
 # Watch just Traefik (SSL certificate)
-docker-compose logs -f traefik
+docker compose logs -f traefik
 
 # Watch just Open WebUI
-docker-compose logs -f open-webui
+docker compose logs -f open-webui
 ```
 
 **What to look for:**
@@ -164,7 +198,7 @@ docker-compose logs -f open-webui
 cat traefik/acme.json
 
 # Should see certificate data (long JSON)
-# If empty, check logs: docker-compose logs traefik
+# If empty, check logs: docker compose logs traefik
 ```
 
 - [ ] Certificate obtained successfully
@@ -212,7 +246,7 @@ Or use: https://www.ssllabs.com/ssltest/analyze.html?d=legal-verse.id
 
 On VPS:
 ```bash
-docker-compose ps
+docker compose ps
 
 # Both should show "Up"
 # traefik       Up      0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp
@@ -291,7 +325,7 @@ nano .env
 ENABLE_SIGNUP=false
 
 # Restart:
-docker-compose restart open-webui
+docker compose restart open-webui
 ```
 
 - [ ] Signup settings configured as desired
@@ -304,7 +338,7 @@ cat > /root/check-legal-verse.sh << 'EOF'
 #!/bin/bash
 if ! curl -f https://legal-verse.id/health > /dev/null 2>&1; then
     echo "legal-verse.id is DOWN!" | mail -s "Alert: Site Down" your-email@example.com
-    docker-compose -f /opt/open-webui/docker-compose.yml restart
+    docker compose -f /opt/open-webui/docker-compose.yml restart
 fi
 EOF
 
@@ -330,19 +364,23 @@ echo "*/5 * * * * /root/check-legal-verse.sh" | crontab -
 - Config: `/opt/open-webui/.env`
 - Docker Compose: `/opt/open-webui/docker-compose.yml`
 - SSL Certificates: `/opt/open-webui/traefik/acme.json`
-- Logs: `docker-compose logs -f`
+- Logs: `docker compose logs -f`
 
 ### Common Commands:
 ```bash
 # View logs
-docker-compose logs -f
+docker compose logs -f
 
 # Restart services
-docker-compose restart
+docker compose restart
 
-# Update app
-docker-compose pull
-docker-compose up -d
+# Update app (pinned tag + low downtime)
+sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=v1.2.3/' .env
+docker compose pull open-webui
+docker compose up -d --no-deps open-webui
+
+# Emergency disk cleanup
+./recover-disk-space.sh
 
 # Backup data
 docker run --rm -v open-webui-data:/data -v $(pwd):/backup ubuntu tar czf /backup/backup-$(date +%Y%m%d).tar.gz /data
@@ -358,7 +396,7 @@ cat traefik/acme.json
 ### If SSL not obtained:
 ```bash
 # Check logs
-docker-compose logs traefik | grep -i certificate
+docker compose logs traefik | grep -i certificate
 
 # Common fixes:
 # 1. Check DNS propagation (nslookup legal-verse.id)
@@ -367,17 +405,17 @@ docker-compose logs traefik | grep -i certificate
 # 4. Wait 5 more minutes (sometimes slow)
 
 # Force retry
-docker-compose down
+docker compose down
 rm traefik/acme.json
 touch traefik/acme.json
 chmod 600 traefik/acme.json
-docker-compose up -d
+docker compose up -d
 ```
 
 ### If app won't start:
 ```bash
 # Check logs
-docker-compose logs open-webui
+docker compose logs open-webui
 
 # Look for "Fetching 30 files" - this takes 6-7 minutes first time
 # Check health after model downloads:
@@ -395,6 +433,6 @@ echo $(htpasswd -nb admin newpassword) | sed -e s/\\$/\\$\\$/g
 
 ---
 
-**Need Help?** Check logs first: `docker-compose logs -f`
+**Need Help?** Check logs first: `docker compose logs -f`
 
 **Everything Working?** ✅ Congratulations! Your Legal-Verse.id is live! 🎉

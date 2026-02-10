@@ -1,4 +1,4 @@
-name: Python CI
+name: Python Formatting Check
 
 on:
   push:
@@ -6,44 +6,85 @@ on:
       - main
       - dev
     paths:
-      - 'backend/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
+      - "backend/**"
+      - ".github/workflows/format-backend.yaml"
+      - "pyproject.toml"
+      - "uv.lock"
   pull_request:
     branches:
       - main
       - dev
     paths:
-      - 'backend/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
+      - "backend/**"
+      - ".github/workflows/format-backend.yaml"
+      - "pyproject.toml"
+      - "uv.lock"
 
 jobs:
-  build:
-    name: 'Format Backend'
+  black-check:
+    name: Black Check (Python 3.12)
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        python-version:
-          - 3.11.x
-          - 3.12.x
-
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '${{ matrix.python-version }}'
+          python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install Black
         run: |
           python -m pip install --upgrade pip
-          pip install black
+          pip install black==25.9.0
 
-      - name: Format backend
-        run: npm run format:backend
+      - name: Resolve changed Python files
+        id: changed
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Check for changes after format
-        run: git diff --exit-code
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+            HEAD_SHA="${{ github.sha }}"
+          fi
+
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            BASE_SHA="$(git rev-list --max-count=1 HEAD^ || true)"
+          fi
+
+          if [[ -z "${BASE_SHA}" ]]; then
+            FILES="$(git ls-files '*.py')"
+          else
+            FILES="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" -- '*.py')"
+          fi
+
+          {
+            echo "files<<EOF"
+            echo "${FILES}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Changed Python files:"
+          if [[ -n "${FILES}" ]]; then
+            echo "${FILES}"
+          else
+            echo "(none)"
+          fi
+
+      - name: Run Black check
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILES="${{ steps.changed.outputs.files }}"
+          if [[ -z "${FILES}" ]]; then
+            echo "No Python files changed. Skipping Black check."
+            exit 0
+          fi
+
+          echo "${FILES}" | tr '\n' '\0' | xargs -0 python -m black --check --diff
